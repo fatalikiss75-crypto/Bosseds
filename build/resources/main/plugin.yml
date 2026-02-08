@@ -1,0 +1,42 @@
+name: tushpHwEvent
+version: '1.0-SNAPSHOT'
+main: com.example.tushpHwEvent.TushpHwEvent
+api-version: '1.21'
+author: tushp
+description: Advanced event system with Hell Ship and Head Trophy events
+depend: [Vault]
+
+commands:
+  tushpevent:
+    description: Main event command
+    usage: /tushpevent <subcommand>
+    aliases: [te, tushp]
+    permission: tushpevent.admin
+  
+  tushppos1:
+    description: Set first position for region
+    usage: /tushppos1
+    permission: tushpevent.admin
+  
+  tushppos2:
+    description: Set second position for region
+    usage: /tushppos2
+    permission: tushpevent.admin
+  
+  tushpcopy:
+    description: Copy selected region
+    usage: /tushpcopy <name>
+    permission: tushpevent.admin
+  
+  tushpadskiysave:
+    description: Save Hell Ship event location
+    usage: /tushpadskiysave
+    permission: tushpevent.admin
+
+permissions:
+  tushpevent.admin:
+    description: Access to all event commands
+    default: op
+  tushpevent.bypass:
+    description: Bypass event participation
+    default: false
