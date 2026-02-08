@@ -368,6 +368,22 @@ boss:
     # - Подбрасывание на 15 блоков при 1000 HP
     # - Подбрасывание на 15 блоков при 100 HP
 
+    # ===== ОСОБЫЕ АТАКИ =====
+    abilities:
+      # Огненная стрела
+      fire-arrow:
+        enabled: true
+        damage: 18.0
+        cooldown: 6
+        chance: 5
+
+      # Мировой разрез
+      world-slash:
+        enabled: true
+        damage: 10.0
+        cooldown: 10
+        chance: 7
+
   # БОСС 2: Хранитель (Warden)
   warden:
     # Здоровье босса (МАКСИМУМ 1024 в Minecraft 1.21!)
@@ -394,8 +410,23 @@ boss:
       # Радиус огненной бури
       fire-storm-radius: 10.0
 
+      # ===== ОСОБЫЕ АТАКИ =====
+      # Огненная стрела
+      fire-arrow:
+        enabled: true
+        damage: 20.0
+        cooldown: 5
+        chance: 4
+
+      # Мировой разрез
+      world-slash:
+        enabled: true
+        damage: 12.0
+        cooldown: 8
+        chance: 5
+
   # БОСС 3: Вихрь (Breeze)
-  wither:
+  breeze:
     # Здоровье босса (МАКСИМУМ 1024 в Minecraft 1.21!)
     health: 1024.0
 
@@ -419,6 +450,21 @@ boss:
 
       # Радиус торнадо
       tornado-radius: 8.0
+
+      # ===== ОСОБЫЕ АТАКИ =====
+      # Огненная стрела
+      fire-arrow:
+        enabled: true
+        damage: 15.0
+        cooldown: 8
+        chance: 6
+
+      # Мировой разрез
+      world-slash:
+        enabled: true
+        damage: 10.0
+        cooldown: 12
+        chance: 8
 
   # БОСС 4: Нюхач (Sniffer)
   sniffer:
@@ -444,6 +490,15 @@ boss:
 
       # Урон от огненной бури
       fire-storm-damage: 20.0
+
+      # ===== ОСОБЫЕ АТАКИ =====
+      # Огненная стрела
+      fire-arrow:
+        enabled: false
+
+      # Мировой разрез
+      world-slash:
+        enabled: false
 
   # БОСС 5: Иллюзионист (НОВЫЙ! Заменил Дракона Края)
   illusioner:
@@ -482,6 +537,21 @@ boss:
 
       # Время жизни иллюзий (в секундах)
       illusion-duration: 30
+
+      # ===== ОСОБЫЕ АТАКИ =====
+      # Огненная стрела
+      fire-arrow:
+        enabled: true
+        damage: 20.0
+        cooldown: 3
+        chance: 4
+
+      # Мировой разрез
+      world-slash:
+        enabled: true
+        damage: 10.0
+        cooldown: 10
+        chance: 6
 
 # ================== ХРАНИЛИЩЕ ДАННЫХ ==================
 # НЕ РЕДАКТИРОВАТЬ ВРУЧНУЮ!
