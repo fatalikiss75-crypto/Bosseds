@@ -46,6 +46,7 @@ public class BossEvent {
     private double lastHealthThreshold = 1.0;
 
     private long lastFireArrowTime = 0;
+    private long lastWorldSlashTime = 0;
     private boolean illusionsCreated = false;
 
     public enum BossType {
@@ -143,6 +144,7 @@ public class BossEvent {
         lastHealthThreshold = 1.0;
         illusionsCreated = false;
         lastFireArrowTime = 0;
+        lastWorldSlashTime = 0;
 
         announceStart();
 
@@ -179,6 +181,7 @@ public class BossEvent {
         participants.clear();
         illusionsCreated = false;
         lastFireArrowTime = 0;
+        lastWorldSlashTime = 0;
     }
 
     private void spawnBoss() {
@@ -323,6 +326,9 @@ public class BossEvent {
     }
 
     private LivingEntity spawnWardenBoss(World world) {
+        // Спавним Вардена сразу, без задержки, чтобы избежать null
+        // Красивая анимация будет после спавна
+
         Warden boss = (Warden) world.spawnEntity(spawnLocation, EntityType.WARDEN);
 
         double configHealth = plugin.getConfig().getDouble("boss.warden.health", 1024.0);
@@ -336,17 +342,59 @@ public class BossEvent {
 
         boss.setRemoveWhenFarAway(false);
 
+        // Анимация появления Вардена
+        world.playSound(spawnLocation, Sound.ENTITY_WARDEN_EMERGE, 2.0f, 1.0f);
+        world.playSound(spawnLocation, Sound.BLOCK_SCULK_CREAK, 1.5f, 0.8f);
+
+        // Создаем эффекты появления
+        for (int i = 0; i < 5; i++) {
+            final int tick = i;
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                Location loc = spawnLocation.clone();
+
+                // Частицы скулка
+                world.spawnParticle(Particle.SCULK_SOUL, loc, 15, 1.0, 0.5, 1.0, 0.05);
+                world.spawnParticle(Particle.SONIC_BOOM, loc, 5, 0.5, 0.5, 0.5, 0.1);
+
+                // Частицы земли
+                if (tick > 0) {
+                    world.spawnParticle(Particle.BLOCK, loc, 10, 0.8, 0.2, 0.8, 0,
+                            Bukkit.createBlockData(org.bukkit.Material.DEEPSLATE));
+                }
+
+                if (tick == 4) {
+                    // Финальный эффект
+                    world.spawnParticle(Particle.SONIC_BOOM, loc, 30, 2, 1, 2, 0.1);
+                    world.spawnParticle(Particle.SCULK_SOUL, loc, 40, 1.5, 0.5, 1.5, 0.05);
+                    world.playSound(loc, Sound.ENTITY_WARDEN_ROAR, 1.5f, 0.8f);
+                    world.playSound(loc, Sound.ENTITY_WARDEN_SONIC_BOOM, 1.0f, 0.6f);
+
+                    // Подбрасываем игроков рядом
+                    for (Entity entity : boss.getNearbyEntities(10, 10, 10)) {
+                        if (entity instanceof Player) {
+                            Player player = (Player) entity;
+                            Vector velocity = new Vector(0, 1.0, 0);
+                            player.setVelocity(velocity);
+                            player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_HURT, 1.0f, 1.0f);
+                        }
+                    }
+                }
+            }, i * 4L);
+        }
+
         return boss;
     }
 
     private LivingEntity spawnBreezeBoss(World world) {
         Breeze boss = (Breeze) world.spawnEntity(spawnLocation, EntityType.BREEZE);
 
-        double configHealth = plugin.getConfig().getDouble("boss.wither.health", 1024.0);
+        double configHealth = plugin.getConfig().getDouble("boss.breeze.health", 1024.0);
         double actualHealth = Math.min(configHealth, 1024.0);
+        double damage = plugin.getConfig().getDouble("boss.breeze.damage", 8.0);
 
         boss.getAttribute(Attribute.MAX_HEALTH).setBaseValue(actualHealth);
         boss.setHealth(actualHealth);
+        boss.getAttribute(Attribute.ATTACK_DAMAGE).setBaseValue(damage);
         boss.getAttribute(Attribute.SCALE).setBaseValue(1.5);
 
         setGradientCustomName(boss, "☁ Вихрь ☁", "E0E0E0", "404040");
@@ -482,6 +530,7 @@ public class BossEvent {
             healthPercent = 1.0;
         }
 
+        // Принудительно обновляем прогресс
         bossBar.setProgress(healthPercent);
 
         BarColor color;
@@ -520,6 +569,12 @@ public class BossEvent {
         String healthText = net.md_5.bungee.api.ChatColor.WHITE + " " + currentHp + "/" + maxHp + " HP";
 
         bossBar.setTitle(gradientName + healthText);
+
+        // Дебаг для боссбара
+        if (plugin.getConfig().getBoolean("settings.debug", false)) {
+            plugin.getLogger().info("[BossBar Debug] Health: " + currentHp + "/" + maxHp +
+                    " (" + String.format("%.1f%%", healthPercent * 100) + ")");
+        }
 
         updateCustomNameWithHP();
     }
@@ -579,6 +634,9 @@ public class BossEvent {
             currentBoss.getWorld().spawnParticle(Particle.EXPLOSION, currentBoss.getLocation(), 10, 3, 3, 3, 0.1);
         }
 
+        // Особые атаки из конфига
+        trySpecialAttacks("wither-skeleton");
+
         lastHealthThreshold = currentHealth;
     }
 
@@ -590,12 +648,18 @@ public class BossEvent {
         if (currentHealth < maxHealth * 0.3 && new Random().nextInt(5) == 0) {
             throwNearbyPlayers(10.0);
         }
+
+        // Особые атаки из конфига
+        trySpecialAttacks("warden");
     }
 
     private void updateBreeze(double currentHealth, double maxHealth) {
         if (new Random().nextInt(8) == 0) {
             launchTornado();
         }
+
+        // Особые атаки из конфига
+        trySpecialAttacks("breeze");
     }
 
     private void updateSniffer(double currentHealth, double maxHealth) {
@@ -604,16 +668,16 @@ public class BossEvent {
         if (currentHealth <= threshold && new Random().nextInt(5) == 0) {
             launchFireStorm();
         }
+
+        // Особые атаки из конфига (для нюхача по умолчанию отключены)
+        trySpecialAttacks("sniffer");
     }
 
     private void updateIllusioner(double currentHealth, double maxHealth) {
         Random random = new Random();
 
-        long currentTime = System.currentTimeMillis();
-        if (currentTime - lastFireArrowTime > 3000 && random.nextInt(5) == 0) {
-            launchFireArrow();
-            lastFireArrowTime = currentTime;
-        }
+        // Особые атаки из конфига (включая унифицированную огненную стрелу)
+        trySpecialAttacks("illusioner");
 
         if (!illusionsCreated && currentHealth < maxHealth * 0.5) {
             createIllusions();
@@ -654,6 +718,11 @@ public class BossEvent {
 
         final Player finalTarget = target;
 
+        // Получаем урон из конфига
+        double damage = 20.0;
+        String configKey = "boss." + getConfigKeyForBoss(currentBossType) + ".abilities.fire-arrow.damage";
+        damage = plugin.getConfig().getDouble(configKey, 20.0);
+
         world.playSound(bossLoc, Sound.ITEM_FIRECHARGE_USE, 1.5f, 1.2f);
         world.spawnParticle(Particle.FLAME, bossLoc.clone().add(0, 1.5, 0), 20, 0.3, 0.3, 0.3, 0.05);
 
@@ -669,7 +738,7 @@ public class BossEvent {
 
         arrow.setFireTicks(Integer.MAX_VALUE);
         arrow.setGlowing(true);
-        arrow.setDamage(20.0);
+        arrow.setDamage(damage);
         arrow.addCustomEffect(new PotionEffect(PotionEffectType.WITHER, 60, 1), true);
 
         Vector direction = finalTarget.getEyeLocation().toVector().subtract(bossLoc.toVector()).normalize();
@@ -693,7 +762,7 @@ public class BossEvent {
                         for (Entity nearby : world.getNearbyEntities(explosionLoc, 3, 3, 3)) {
                             if (nearby instanceof Player) {
                                 Player p = (Player) nearby;
-                                p.damage(20.0);
+                                p.damage(damage);
                                 p.setFireTicks(100);
                                 p.sendMessage(plugin.getMessageUtil().colorize("&c&l🔥 Огненная стрела поразила вас!"));
                             }
@@ -725,7 +794,35 @@ public class BossEvent {
             }
         }.runTaskTimer(plugin, 0L, 1L);
 
-        finalTarget.sendMessage(plugin.getMessageUtil().colorize("&c&l⚡ Иллюзионист выпустил огненную стрелу в вас!"));
+        finalTarget.sendMessage(plugin.getMessageUtil().colorize("&c&l⚡ " + currentBossType.getDisplayName() + " выпустил огненную стрелу в вас!"));
+    }
+
+    private void trySpecialAttacks(String bossConfigKey) {
+        long currentTime = System.currentTimeMillis();
+
+        // Проверяем огненную стрелу
+        boolean fireArrowEnabled = plugin.getConfig().getBoolean("boss." + bossConfigKey + ".abilities.fire-arrow.enabled", false);
+        if (fireArrowEnabled) {
+            int fireArrowCooldown = plugin.getConfig().getInt("boss." + bossConfigKey + ".abilities.fire-arrow.cooldown", 5) * 1000;
+            int fireArrowChance = plugin.getConfig().getInt("boss." + bossConfigKey + ".abilities.fire-arrow.chance", 5);
+
+            if (currentTime - lastFireArrowTime >= fireArrowCooldown && new Random().nextInt(fireArrowChance) == 0) {
+                launchFireArrow();
+                lastFireArrowTime = currentTime;
+            }
+        }
+
+        // Проверяем мировой разрез
+        boolean worldSlashEnabled = plugin.getConfig().getBoolean("boss." + bossConfigKey + ".abilities.world-slash.enabled", false);
+        if (worldSlashEnabled) {
+            int worldSlashCooldown = plugin.getConfig().getInt("boss." + bossConfigKey + ".abilities.world-slash.cooldown", 10) * 1000;
+            int worldSlashChance = plugin.getConfig().getInt("boss." + bossConfigKey + ".abilities.world-slash.chance", 8);
+
+            if (currentTime - lastWorldSlashTime >= worldSlashCooldown && new Random().nextInt(worldSlashChance) == 0) {
+                launchWorldSlash();
+                lastWorldSlashTime = currentTime;
+            }
+        }
     }
 
     private void createIllusions() {
@@ -871,6 +968,124 @@ public class BossEvent {
         }.runTaskTimer(plugin, 0L, 2L);
     }
 
+    private void launchWorldSlash() {
+        if (currentBoss == null || currentBoss.isDead()) {
+            return;
+        }
+
+        Location bossLoc = currentBoss.getLocation();
+        World world = bossLoc.getWorld();
+
+        // Получаем урон из конфига
+        double damage = 10.0;
+        String configKey = "boss." + getConfigKeyForBoss(currentBossType) + ".abilities.world-slash.damage";
+        damage = plugin.getConfig().getDouble(configKey, 10.0);
+
+        // Звук атаки
+        world.playSound(bossLoc, Sound.ENTITY_WARDEN_SONIC_BOOM, 2.0f, 0.8f);
+        world.playSound(bossLoc, Sound.ENTITY_PLAYER_ATTACK_CRIT, 1.5f, 0.5f);
+
+        // Находим ближайшего игрока
+        Player target = null;
+        double closestDistance = Double.MAX_VALUE;
+
+        for (Entity entity : currentBoss.getNearbyEntities(25, 25, 25)) {
+            if (entity instanceof Player) {
+                double distance = entity.getLocation().distance(bossLoc);
+                if (distance < closestDistance) {
+                    closestDistance = distance;
+                    target = (Player) entity;
+                }
+            }
+        }
+
+        if (target == null) {
+            return;
+        }
+
+        final Player finalTarget = target;
+
+        // Создаем луч от босса к цели
+        new BukkitRunnable() {
+            int ticks = 0;
+            final int maxTicks = 15;
+
+            @Override
+            public void run() {
+                if (ticks >= maxTicks || !running || currentBoss.isDead()) {
+                    cancel();
+
+                    // Финальный взрыв на позиции цели
+                    if (finalTarget.isValid() && !finalTarget.isDead()) {
+                        Location targetLoc = finalTarget.getLocation().add(0, 1, 0);
+
+                        // Красно-белый взрыв
+                        for (int i = 0; i < 5; i++) {
+                            double offset = i * 0.5;
+                            world.spawnParticle(Particle.REDSTONE, targetLoc, 30, offset, offset, offset, 0,
+                                    new org.bukkit.Particle.DustOptions(org.bukkit.Color.RED, 2.0f));
+                            world.spawnParticle(Particle.REDSTONE, targetLoc, 30, offset, offset, offset, 0,
+                                    new org.bukkit.Particle.DustOptions(org.bukkit.Color.WHITE, 2.0f));
+                        }
+
+                        world.spawnParticle(Particle.SWEEP_ATTACK, targetLoc, 10, 0.5, 0.5, 0.5, 0.1);
+                        world.playSound(targetLoc, Sound.ENTITY_GENERIC_EXPLODE, 1.5f, 1.2f);
+
+                        // Наносим урон
+                        finalTarget.damage(damage);
+                        finalTarget.sendMessage(plugin.getMessageUtil().colorize("&c&l⚔ Мировой разрез поразил вас на " + damage + " HP!"));
+                    }
+                    return;
+                }
+
+                // Линия частиц от босса к цели
+                Location bossCurrentLoc = currentBoss.getLocation();
+                Location targetLoc = finalTarget.getLocation().add(0, 1, 0);
+
+                Vector direction = targetLoc.toVector().subtract(bossCurrentLoc.toVector()).normalize();
+                double distance = bossCurrentLoc.distance(targetLoc);
+
+                // Рисуем линию из красно-белых частиц
+                for (double d = 0; d < distance; d += 0.3) {
+                    Location point = bossCurrentLoc.clone().add(direction.clone().multiply(d));
+                    point.add(0, 1 + (d / distance) * 2, 0); // Легкий изгиб вверх
+
+                    // Чередуем красный и белый
+                    boolean isRed = (ticks + (int)(d * 10)) % 2 == 0;
+                    org.bukkit.Color color = isRed ? org.bukkit.Color.RED : org.bukkit.Color.WHITE;
+
+                    world.spawnParticle(Particle.REDSTONE, point, 3, 0.1, 0.1, 0.1, 0,
+                            new org.bukkit.Particle.DustOptions(color, 1.5f));
+
+                    // Добавляем дополнительные эффекты
+                    if (d % 1.5 < 0.3) {
+                        world.spawnParticle(Particle.ENCHANTED_HIT, point, 2, 0.05, 0.05, 0.05, 0);
+                    }
+                }
+
+                // Звук полета
+                if (ticks == 0) {
+                    world.playSound(bossCurrentLoc, Sound.ENTITY_ELDER_GUARDIAN_CURSE, 1.0f, 1.2f);
+                }
+
+                ticks++;
+            }
+        }.runTaskTimer(plugin, 0L, 1L);
+
+        finalTarget.sendMessage(plugin.getMessageUtil().colorize("&c&l⚠ Босс готовит мировой разрез!"));
+    }
+
+    private String getConfigKeyForBoss(BossType type) {
+        switch (type) {
+            case WITHER_SKELETON: return "wither-skeleton";
+            case WARDEN: return "warden";
+            case BREEZE: return "breeze";
+            case SNIFFER: return "sniffer";
+            case ILLUSIONER: return "illusioner";
+            default: return "unknown";
+        }
+    }
+
     private String createGradientForBossBar(String text, String startHex, String endHex) {
         StringBuilder result = new StringBuilder();
         int length = text.length();
@@ -970,6 +1185,7 @@ public class BossEvent {
         participants.clear();
         illusionsCreated = false;
         lastFireArrowTime = 0;
+        lastWorldSlashTime = 0;
     }
 
     private void distributeRewards(Player killer) {
